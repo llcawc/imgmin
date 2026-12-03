@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Use psimage for JPEG, PNG, static GIF and SVG optimization and WebP/AVIF conversion.
+- Restore the CLI and ESM API build, configuration precedence, dry runs and safe output handling.
+- See the README for current Node.js requirements, encoder dependencies and format limitations.
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),

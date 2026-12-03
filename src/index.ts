@@ -3,8 +3,8 @@
  * Main entry point for programmatic usage (TypeScript)
  */
 
-import type { ProcessingProgress } from './processor/types.ts'
-import type { ImageOptimizationResult, CliOptions } from './types/index.ts'
+import type { ErrorCallback, ProcessingProgress } from './processor/types.ts'
+import type { ImageOptimizationResult, ImageProcessingOptions } from './types/index.ts'
 
 import { loadConfig } from './config/config-manager.ts'
 import { getAllDefaults } from './config/defaults.ts'
@@ -34,16 +34,11 @@ import logger from './utils/logger.ts'
 export async function optimizeImages(
   inputDir: string,
   outputDir: string,
-  options: Partial<CliOptions> = {},
+  options: ImageProcessingOptions & { config?: string } = {},
   onProgress?: (progress: ProcessingProgress) => void,
-  onError?: (error: Error) => void,
+  onError?: ErrorCallback,
 ): Promise<ImageOptimizationResult[]> {
-  logger.info('📦 API: optimizeImages() called')
-  logger.info(`Input: ${inputDir}`)
-  logger.info(`Output: ${outputDir}`)
-
-  // Load configuration
-  const config = await loadConfig(inputDir, outputDir, options as any)
+  const config = loadConfig({ configPath: options.configPath ?? options.config, cliOptions: options })
 
   // Create processor instance
   const processor = new Processor(inputDir, outputDir, config, onProgress, onError)
@@ -78,7 +73,7 @@ export async function scanImages(directory: string, recursive = true) {
 }
 
 // Type exports
-export type { ImageOptimizationResult, CliOptions } from './types/index.ts'
+export type { ImageOptimizationResult, ImageProcessingOptions, CliOptions } from './types/index.ts'
 export type { ProcessingProgress, ProcessingStats, ProcessorOptions } from './processor/types.ts'
 
 // Component exports

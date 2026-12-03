@@ -4,10 +4,9 @@
  */
 
 import fs from 'fs'
-import path from 'path'
 
 import logger from '../utils/logger.js'
-import { getAllDefaults, getFormatDefaults } from './defaults.js'
+import { getAllDefaults } from './defaults.js'
 
 /**
  * Load configuration from JSON file

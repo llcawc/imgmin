@@ -1,39 +1,37 @@
 {
-  "jpg": {
-    "quality": 80,
-    "progressive": true,
-    "removeMetadata": true,
-    "chromaSubsampling": "4:2:0"
+  "formats": {
+    "jpg": {
+      "quality": 80,
+      "progressive": true,
+      "removeMetadata": true,
+      "chromaSubsampling": "4:2:0"
+    },
+    "png": {
+      "compressionLevel": 9,
+      "progressive": false,
+      "removeMetadata": true
+    },
+    "gif": {
+      "optimizationLevel": 3,
+      "removeMetadata": true
+    },
+    "svg": {
+      "minify": true
+    }
   },
-  "png": {
-    "compressionLevel": 9,
-    "progressive": false,
-    "removeMetadata": true
+  "convertTo": {
+    "webp": {
+      "enabled": false,
+      "quality": 80
+    },
+    "avif": {
+      "enabled": false,
+      "quality": 60
+    }
   },
-  "gif": {
-    "loop": 0,
-    "delay": 100,
-    "removeMetadata": true
+  "output": {
+    "preserveStructure": true,
+    "suffix": ""
   },
-  "svg": {
-    "removeViewBox": false,
-    "removeMetadata": true,
-    "removeComments": true,
-    "removeDesc": true
-  },
-  "webp": {
-    "quality": 80,
-    "alphaQuality": 100,
-    "lossless": false
-  },
-  "avif": {
-    "quality": 60,
-    "lossless": false,
-    "effort": 9
-  },
-  "convertToWebp": false,
-  "convertToAvif": false,
-  "removeMetadata": true,
-  "workers": 1,
-  "verbose": false
+  "workers": 1
 }

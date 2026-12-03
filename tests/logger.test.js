@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+
 import logger from '../src/utils/logger.js'
 
 describe('Logger', () => {

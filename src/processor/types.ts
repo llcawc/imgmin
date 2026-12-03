@@ -2,8 +2,6 @@
  * Processor types and interfaces
  */
 
-import type { ImageOptimizationResult } from '../types/index'
-
 export interface ProcessorOptions {
   recursive?: boolean
   workers?: number

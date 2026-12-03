@@ -2,7 +2,7 @@
  * Config Manager Tests
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 
 import { loadConfig, loadJsonConfig, cliOptionsToConfig, getFormatConfig } from '../../src/config/config-manager.ts'
 import { DEFAULT_CONFIG } from '../../src/config/defaults.ts'

@@ -6,15 +6,15 @@ Thank you for your interest in contributing to imgmin! This document provides gu
 
 ### Prerequisites
 
-- Node.js 18+
-- pnpm 10+
+- Node.js 22.18+ on 22.x, 24.11+ on 24.x, or 26+
+- pnpm (the current lockfile was generated with pnpm 12)
 
 ### Getting Started
 
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/yourusername/imgmin.git
+git clone https://github.com/llcawc/imgmin.git
 cd imgmin
 ```
 

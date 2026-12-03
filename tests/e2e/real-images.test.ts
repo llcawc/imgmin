@@ -8,9 +8,7 @@ import path from 'path'
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 
-import { cli } from '../../src/cli.ts'
 import { optimizeImages } from '../../src/index.ts'
-import logger from '../../src/utils/logger.ts'
 
 // Use actual image directory
 const TEST_INPUT = './images'
@@ -108,7 +106,7 @@ describe('E2E - Real Image Processing', () => {
 
       const results = await optimizeImages(TEST_INPUT, TEST_OUTPUT, { verbose: false })
 
-      const successResults = results.filter((r) => r.status === 'success')
+      expect(results.some((r) => r.status === 'success')).toBe(true)
       const afterCount = fs.readdirSync(TEST_OUTPUT, { recursive: true }).length
 
       // Should have created some output files
@@ -196,19 +194,18 @@ describe('E2E - Real Image Processing', () => {
     })
 
     it('should support verbose option', async () => {
-      const infoSpy = logger.info as any
       const results = await optimizeImages(TEST_INPUT, TEST_OUTPUT, { verbose: true })
 
       expect(results.length).toBeGreaterThan(0)
     })
 
     it('should process different quality levels', async () => {
-      const results85 = await optimizeImages(TEST_INPUT, TEST_OUTPUT, { quality: 85, verbose: false })
-      const results70 = await optimizeImages(TEST_INPUT, TEST_OUTPUT, { quality: 70, verbose: false })
-
-      // Both should complete
-      expect(results85.length).toBeGreaterThan(0)
-      expect(results70.length).toBeGreaterThan(0)
+      const image = path.join(TEST_INPUT, 'wmap.jpg')
+      const [quality85] = await optimizeImages(image, path.join(TEST_OUTPUT, 'q85'), { quality: 85 })
+      const [quality70] = await optimizeImages(image, path.join(TEST_OUTPUT, 'q70'), { quality: 70 })
+      expect(quality85.status).toBe('success')
+      expect(quality70.status).toBe('success')
+      expect(quality70.outputSize).toBeLessThan(quality85.outputSize)
     })
   })
 
@@ -266,7 +263,7 @@ describe('E2E - Real Image Processing', () => {
       const customOutput = './tests/fixtures/e2e-custom-output'
       expect(fs.existsSync(customOutput)).toBe(false)
 
-      const results = await optimizeImages(TEST_INPUT, customOutput, { verbose: false })
+      await optimizeImages(TEST_INPUT, customOutput, { verbose: false })
 
       expect(fs.existsSync(customOutput)).toBe(true)
 
@@ -275,7 +272,7 @@ describe('E2E - Real Image Processing', () => {
     })
 
     it('should organize files by type if configured', async () => {
-      const results = await optimizeImages(TEST_INPUT, TEST_OUTPUT, { verbose: false })
+      await optimizeImages(TEST_INPUT, TEST_OUTPUT, { verbose: false })
 
       // Files should be organized (either flat or by directory)
       const outputFiles = fs.readdirSync(TEST_OUTPUT, { recursive: true })
@@ -353,5 +350,3 @@ describe('E2E - Real Image Processing', () => {
     })
   })
 })
-
-export {}

@@ -1,207 +1,100 @@
-/**
- * CLI module - Command-line interface for image optimization
- * Integrates with Processor and provides user-friendly output
- */
-
-import type { ProcessingProgress } from './processor/types.ts'
-import type { CliOptions } from './types/index.ts'
-
 import yargs from 'yargs'
-import { hideBin } from 'yargs/helpers'
 
-import { optimizeImages, getDefaultConfig } from './index.ts'
-import { DetailedProgressTracker } from './processor/progress.ts'
+import { loadConfig } from './config/config-manager.ts'
+import { processImages } from './processor/processor.ts'
 import logger from './utils/logger.ts'
 
-/**
- * Format bytes to human-readable string
- */
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-}
-
-/**
- * CLI entry point - Parse arguments and run optimization
- * @param args - Command line arguments
- */
-export async function cli(args: string[]): Promise<void> {
-  const argv = yargs(hideBin(args))
-    .option('input', {
-      alias: 'i',
-      describe: 'Input directory',
-      type: 'string',
-      demandOption: false,
-    })
-    .option('output', {
-      alias: 'o',
-      describe: 'Output directory',
-      type: 'string',
-      demandOption: false,
-    })
-    .option('config', {
-      alias: 'c',
-      describe: 'Path to config JSON file',
-      type: 'string',
-    })
-    .option('quality', {
-      alias: 'q',
-      describe: 'Image quality (0-100)',
-      type: 'number',
-    })
-    .option('remove-metadata', {
-      describe: 'Remove metadata from images',
-      type: 'boolean',
-      default: false,
-    })
-    .option('convert-webp', {
-      describe: 'Convert to WebP format',
-      type: 'boolean',
-      default: false,
-    })
-    .option('convert-avif', {
-      describe: 'Convert to AVIF format',
-      type: 'boolean',
-      default: false,
-    })
-    .option('workers', {
-      describe: 'Number of parallel workers',
-      type: 'number',
-      default: 1,
-    })
-    .option('verbose', {
-      alias: 'v',
-      describe: 'Verbose logging',
-      type: 'boolean',
-      default: false,
-    })
-    .option('dry-run', {
-      describe: 'Perform a dry-run without writing files',
-      type: 'boolean',
-      default: false,
-    })
-    .help()
-    .alias('help', 'h')
-    .version()
-    .alias('version', 'V')
-    .parseSync() as CliOptions
-
-  // Setup logger
-  if (argv.verbose) {
-    logger.setVerbose(true)
-  }
-
-  // Validate required options
-  if (!argv.input || !argv.output) {
-    logger.error('❌ --input and --output are required')
-    logger.info('ℹ️  Use --help for more information')
-    process.exit(1)
-  }
-
-  logger.info('🚀 imgmin - Image Optimization CLI')
-  logger.info(`📁 Input:  ${argv.input}`)
-  logger.info(`📁 Output: ${argv.output}`)
-
-  if (argv.dryRun) {
-    logger.warn('⚠️  Dry-run mode: no files will be written')
-  }
-
-  if (argv.verbose) {
-    logger.debug('🔧 Options:')
-    if (argv.quality) logger.debug(`  Quality: ${argv.quality}`)
-    if (argv.removeMetadata) logger.debug(`  Remove Metadata: true`)
-    if (argv.convertWebp) logger.debug(`  Convert to WebP: true`)
-    if (argv.convertAvif) logger.debug(`  Convert to AVIF: true`)
-    logger.debug(`  Workers: ${argv.workers}`)
-  }
-
+export async function cli(args: string[]): Promise<number> {
   try {
-    logger.info('')
-    logger.info('⏳ Processing images...')
-    logger.info('')
+    const argv = yargs(args)
+      .scriptName('imgmin')
+      .usage('Usage: $0 <input> <output> [options]')
+      .exitProcess(false)
+      .strictOptions()
+      .parserConfiguration({ 'parse-positional-numbers': false })
+      .option('input', { alias: 'i', type: 'string', describe: 'Input image or directory' })
+      .option('output', { alias: 'o', type: 'string', describe: 'Output directory' })
+      .option('config', { alias: 'c', type: 'string', describe: 'JSON configuration file' })
+      .option('quality', { alias: 'q', type: 'number', describe: 'JPEG quality (1–100)' })
+      .option('remove-metadata', { type: 'boolean', describe: 'Allow encoders to discard metadata' })
+      .option('convert', { choices: ['webp', 'avif'] as const, describe: 'Also create a converted copy' })
+      .option('convert-webp', { type: 'boolean', describe: 'Also create WebP copies' })
+      .option('convert-avif', { type: 'boolean', describe: 'Also create AVIF copies' })
+      .option('recursive', { type: 'boolean', describe: 'Scan subdirectories (default: true)' })
+      .option('workers', { type: 'number', describe: 'Concurrent files (1–16; default: 1)' })
+      .option('verbose', { alias: 'v', type: 'boolean', describe: 'List individual results' })
+      .option('dry-run', { type: 'boolean', describe: 'Inspect without encoding or writing files' })
+      .help()
+      .alias('help', 'h')
+      .version()
+      .alias('version', 'V')
+      .fail((message, error) => {
+        throw error ?? new Error(message)
+      })
+      .parseSync()
 
-    // Create progress tracker for detailed output
-    const progressTracker = new DetailedProgressTracker()
-
-    // Progress callback for real-time updates
-    const onProgress = (progress: ProcessingProgress) => {
-      if (argv.verbose || progress.current % 5 === 0) {
-        progressTracker.update(progress)
-      }
+    if (argv.help || argv.version) {
+      return 0
+    }
+    const positionals = [...argv._].map(String)
+    const input = argv.input ?? positionals.shift()
+    const output = argv.output ?? positionals.shift()
+    if (!input || !output || positionals.length) {
+      throw new Error('Specify an input and output directory; see --help')
     }
 
-    // Error callback
-    const onError = (error: Error) => {
-      logger.error(`❌ Error: ${error.message}`)
-      if (argv.verbose) {
-        logger.debug(`Stack: ${error.stack}`)
+    const config = loadConfig({
+      configPath: argv.config,
+      cliOptions: {
+        quality: argv.quality,
+        removeMetadata: argv.removeMetadata,
+        convertWebp: argv.convert === 'webp' ? true : argv.convertWebp,
+        convertAvif: argv.convert === 'avif' ? true : argv.convertAvif,
+        recursive: argv.recursive,
+        dryRun: argv.dryRun,
+        workers: argv.workers,
+        verbose: argv.verbose,
+      },
+    })
+    if (config.dryRun) {
+      logger.warn('Dry-run: no files will be written')
+    }
+    const results = await processImages(input, output, config, undefined, (error, file) =>
+      logger.error(file + ': ' + error.message),
+    )
+
+    const processed = results.filter((result) => result.status === 'success')
+    const errors = results.filter((result) => result.status === 'error').length
+    const inputSize = processed.reduce((sum, result) => sum + result.inputSize, 0)
+    const outputSize = processed.reduce((sum, result) => sum + result.outputSize, 0)
+    const conversions = processed.reduce((sum, result) => sum + (result.conversions?.length ?? 0), 0)
+    for (const result of results) {
+      if (config.verbose) {
+        logger.info(result.status + ': ' + result.inputPath + ' → ' + result.outputPath)
+        for (const conversion of result.conversions ?? []) {
+          logger.info('  ' + conversion.outputPath)
+        }
+      }
+      for (const warning of result.warnings ?? []) {
+        logger.warn(result.inputPath + ': ' + warning)
       }
     }
-
-    // Run optimization
-    const results = await optimizeImages(argv.input, argv.output, argv as any, onProgress, onError)
-
-    // Generate summary
-    logger.info('')
-    logger.info('📊 Optimization Summary:')
-    logger.info('─'.repeat(50))
-
-    const totalFiles = results.length
-    const successCount = results.filter((r) => r.status === 'success').length
-    const errorCount = results.filter((r) => r.status === 'error').length
-    const skippedCount = results.filter((r) => r.status === 'skipped').length
-
-    const totalInputSize = results.reduce((sum, r) => sum + r.inputSize, 0)
-    const totalOutputSize = results.reduce((sum, r) => sum + r.outputSize, 0)
-    const totalReduction = totalInputSize - totalOutputSize
-    const reductionPercent = totalInputSize > 0 ? ((totalReduction / totalInputSize) * 100).toFixed(2) : '0'
-
-    logger.info(`Total Files:     ${totalFiles}`)
-    logger.info(`✅ Success:      ${successCount}`)
-    logger.info(`❌ Errors:       ${errorCount}`)
-    logger.info(`⏭️  Skipped:      ${skippedCount}`)
-    logger.info('')
-    logger.info(`📁 Input Size:   ${formatBytes(totalInputSize)}`)
-    logger.info(`📁 Output Size:  ${formatBytes(totalOutputSize)}`)
-    logger.info(`💾 Reduction:    ${formatBytes(totalReduction)} (${reductionPercent}%)`)
-    logger.info('─'.repeat(50))
-
-    // Verbose: Show detailed results
-    if (argv.verbose && results.length > 0) {
-      logger.info('')
-      logger.info('📝 Detailed Results:')
-      for (const result of results.slice(0, 10)) {
-        const status = result.status === 'success' ? '✅' : result.status === 'error' ? '❌' : '⏭️'
-        logger.info(
-          `${status} ${result.format.toUpperCase()}: ${result.inputPath} ` +
-            `(${formatBytes(result.inputSize)} → ${formatBytes(result.outputSize)}, ${result.time.toFixed(2)}ms)`,
-        )
-      }
-      if (results.length > 10) {
-        logger.info(`... and ${results.length - 10} more files`)
-      }
-    }
-
-    // Exit with error if there were failures
-    const hasFailures = errorCount > 0 && errorCount === totalFiles
-    if (hasFailures) {
-      logger.error('❌ All files failed to process')
-      logger.info('')
-      logger.error('❌ Image optimization failed')
-      process.exit(1)
-    }
-
-    logger.info('')
-    logger.info('✅ Image optimization complete!')
+    logger.info(
+      'Optimization Summary: ' +
+        processed.length +
+        ' processed, ' +
+        errors +
+        ' errors, ' +
+        (results.length - processed.length - errors) +
+        ' skipped, ' +
+        conversions +
+        ' conversions',
+    )
+    logger.info('Primary images: ' + inputSize + ' B → ' + outputSize + ' B; saved ' + (inputSize - outputSize) + ' B')
+    return errors ? 1 : 0
   } catch (error) {
-    logger.error(`❌ Fatal error: ${error instanceof Error ? error.message : String(error)}`)
-    if (argv.verbose && error instanceof Error) {
-      logger.debug(`Stack: ${error.stack}`)
-    }
-    process.exit(1)
+    logger.error(error instanceof Error ? error.message : String(error))
+    return 1
   }
 }
 

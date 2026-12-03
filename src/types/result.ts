@@ -25,3 +25,6 @@ export interface ConversionResult {
 export interface FileProcessingResult extends ProcessResult {
   conversions?: ConversionResult[]
 }
+
+/** @alias ProcessResult */
+export type OptimizationResult = ProcessResult

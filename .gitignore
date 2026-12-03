@@ -1,16 +1,24 @@
+# System list
 node_modules/
-dist/
-build/
+.nyc_output/
+.vitest/
+.turbo/
 *.log
 .DS_Store
 .env
 .env.local
-coverage/
-.nyc_output/
-tests/fixtures/output/
-out/
-public/
-.vitest/
-dist/
 *.tsbuildinfo
-.turbo/
+
+# Prjects artifact
+tests/fixtures/output/
+coverage/
+public/
+out/
+
+# AI tools local state
+.agent/
+.agents/
+.claude/
+.cursor/
+.gemini/
+.github/

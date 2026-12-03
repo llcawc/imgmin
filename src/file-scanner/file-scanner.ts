@@ -4,11 +4,13 @@
 
 import fs from 'fs'
 import path from 'path'
+
 import logger from '../utils/logger.ts'
 
 export interface ScanOptions {
   recursive?: boolean
   extensions?: string[]
+  excludeDirectory?: string
 }
 
 export interface ScannedFile {
@@ -72,7 +74,7 @@ function scanDirectory(dir: string, extensions: string[]): ScannedFile[] {
 /**
  * Рекурсивное сканирование директории
  */
-function scanDirectoryRecursive(dir: string, extensions: string[]): ScannedFile[] {
+function scanDirectoryRecursive(dir: string, extensions: string[], excludeDirectory?: string): ScannedFile[] {
   const files: ScannedFile[] = []
 
   try {
@@ -83,8 +85,11 @@ function scanDirectoryRecursive(dir: string, extensions: string[]): ScannedFile[
 
       try {
         if (entry.isDirectory()) {
+          if (fullPath === excludeDirectory) {
+            continue
+          }
           // Рекурсивно сканируем поддиректории
-          const subFiles = scanDirectoryRecursive(fullPath, extensions)
+          const subFiles = scanDirectoryRecursive(fullPath, extensions, excludeDirectory)
           files.push(...subFiles)
         } else if (entry.isFile()) {
           const ext = path.extname(entry.name).toLowerCase()
@@ -134,7 +139,7 @@ export function scanFiles(inputDir: string, options: ScanOptions = {}): ScannedF
   logger.debug(`Recursive: ${recursive}, Extensions: ${normalizedExtensions.join(', ')}`)
 
   const files = recursive
-    ? scanDirectoryRecursive(inputDir, normalizedExtensions)
+    ? scanDirectoryRecursive(inputDir, normalizedExtensions, options.excludeDirectory)
     : scanDirectory(inputDir, normalizedExtensions)
 
   logger.info(`✅ Found ${files.length} image files`)

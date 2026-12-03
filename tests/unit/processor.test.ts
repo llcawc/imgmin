@@ -9,7 +9,7 @@ import path from 'path'
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 
-import { getAllDefaults } from '../../src/config/defaults'
+import { getAllDefaults } from '../../src/config/defaults.ts'
 import { Processor, processImages, SilentProgressTracker } from '../../src/processor/index'
 
 // Test directories
@@ -27,11 +27,10 @@ function createTestImages() {
   }
 
   // Create a simple PNG test file (8x8 red pixels)
-  const pngData = Buffer.from([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
-    0x08, 0x00, 0x00, 0x00, 0x08, 0x08, 0x02, 0x00, 0x00, 0x00, 0x4b, 0x6d, 0x02, 0xdc, 0x00, 0x00, 0x01, 0x0e, 0x49,
-    0x44, 0x41, 0x54, 0x78, 0x9c, 0x62, 0xf8, 0x0f, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0xfe, 0x82, 0x82, 0x82,
-  ])
+  const pngData = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC',
+    'base64',
+  )
 
   fs.writeFileSync(path.join(TEST_INPUT, 'test1.png'), pngData)
   fs.writeFileSync(path.join(TEST_INPUT, 'test2.png'), pngData)
@@ -66,7 +65,6 @@ describe('Processor', () => {
 
     it('should process images and return results', async () => {
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
       config.verbose = false
 
       const processor = new Processor(TEST_INPUT, TEST_OUTPUT, config)
@@ -83,7 +81,6 @@ describe('Processor', () => {
       }
 
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
 
       const processor = new Processor(TEST_INPUT, TEST_OUTPUT, config)
       const results = await processor.process()
@@ -98,7 +95,6 @@ describe('Processor', () => {
 
     it('should track processing stats', async () => {
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
 
       const processor = new Processor(TEST_INPUT, TEST_OUTPUT, config)
       await processor.process()
@@ -113,7 +109,6 @@ describe('Processor', () => {
 
     it('should emit progress callbacks', async () => {
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
 
       const progressUpdates: ProcessingProgress[] = []
 
@@ -148,7 +143,6 @@ describe('Processor', () => {
   describe('processImages Function', () => {
     it('should be a convenience function', async () => {
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
 
       const results = await processImages(TEST_INPUT, TEST_OUTPUT, config)
 
@@ -158,7 +152,6 @@ describe('Processor', () => {
 
     it('should support progress callback', async () => {
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
 
       let progressCalled = false
 
@@ -185,7 +178,6 @@ describe('Processor', () => {
 
     it('should emit error callback on processing error', async () => {
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
 
       let errorCaught = false
 
@@ -203,7 +195,6 @@ describe('Processor', () => {
     it('should create output directory if not exists', async () => {
       const customOutput = './tests/fixtures/processor-custom-output'
       const config = getAllDefaults()
-      config.output = customOutput
 
       // Ensure it doesn't exist
       if (fs.existsSync(customOutput)) {
@@ -223,7 +214,6 @@ describe('Processor', () => {
   describe('Results Format', () => {
     it('should return properly formatted results', async () => {
       const config = getAllDefaults()
-      config.output = TEST_OUTPUT
 
       const processor = new Processor(TEST_INPUT, TEST_OUTPUT, config)
       const results = await processor.process()
@@ -242,5 +232,3 @@ describe('Processor', () => {
     })
   })
 })
-
-export {}

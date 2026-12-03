@@ -1,286 +1,251 @@
-/**
- * Main Processor - orchestrates image optimization workflow
- */
+import type { ImgminConfig } from '../types/config.ts'
+import type { ImageOptimizationResult } from '../types/index.ts'
+import type { ErrorCallback, ProgressCallback, ProcessingStats } from './types.ts'
 
-import type { ImgminConfig } from '../types/config'
-import type { ImageOptimizationResult, CliOptions } from '../types/index'
-import type { ProcessorOptions, ProcessingStats, ProcessingProgress, ProgressCallback, ErrorCallback } from './types'
+import { lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 
-import fs from 'fs'
-import path from 'path'
+import { validateConfig } from '../config/schema.ts'
+import { scanFiles, type ScannedFile } from '../file-scanner/file-scanner.ts'
+import { encodeImage, inspectImage, type InputFormat } from '../optimizers/psimage-engine.ts'
 
-import { loadConfig } from '../config/config-manager'
-import { scanFiles } from '../file-scanner/file-scanner'
-import { createOptimizer } from '../optimizers/index'
-import logger from '../utils/logger'
+const formats = new Map<string, InputFormat>([
+  ['.jpg', 'jpg'],
+  ['.jpeg', 'jpg'],
+  ['.png', 'png'],
+  ['.gif', 'gif'],
+  ['.svg', 'svg'],
+  ['.webp', 'webp'],
+  ['.avif', 'avif'],
+])
+
+function reduction(input: number, output: number): number {
+  return input ? Math.round((1 - output / input) * 10000) / 100 : 0
+}
+
+async function resolveDestination(destination: string): Promise<string> {
+  try {
+    return await realpath(destination)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
+    const parent = path.dirname(destination)
+    if (parent === destination) {
+      throw error
+    }
+    return path.join(await resolveDestination(parent), path.basename(destination))
+  }
+}
+
+async function writeNewFile(output: string, contents: Buffer): Promise<void> {
+  const directory = path.dirname(output)
+  // Do not traverse links introduced inside the output tree.
+  if (path.relative(directory, await resolveDestination(directory)) !== '') {
+    throw new Error('Output directory resolves through a symbolic link')
+  }
+  await mkdir(directory, { recursive: true })
+  const written = await writeFile(output, contents, { flag: 'wx' }).then(
+    () => true,
+    (error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+        return false
+      }
+      throw error
+    },
+  )
+  if (!written) {
+    // Repeated runs with identical output are safe; a different file is a conflict.
+    const existing = await lstat(output)
+    if (!existing.isFile() || existing.size !== contents.length || !(await readFile(output)).equals(contents)) {
+      throw new Error('Output already exists; use a different output directory or suffix')
+    }
+  }
+}
 
 export class Processor {
-  private inputDir: string
-  private outputDir: string
-  private config: ImgminConfig
-  private progressCallback?: ProgressCallback
-  private errorCallback?: ErrorCallback
+  private readonly config: ImgminConfig
   private results: ImageOptimizationResult[] = []
+  private processingTime = 0
 
   constructor(
-    inputDir: string,
-    outputDir: string,
+    private readonly inputDir: string,
+    private readonly outputDir: string,
     config: ImgminConfig,
-    progressCallback?: ProgressCallback,
-    errorCallback?: ErrorCallback,
+    private readonly progressCallback?: ProgressCallback,
+    private readonly errorCallback?: ErrorCallback,
   ) {
-    this.inputDir = inputDir
-    this.outputDir = outputDir
-    this.config = config
-    this.progressCallback = progressCallback
-    this.errorCallback = errorCallback
+    this.config = validateConfig(config)
   }
 
-  /**
-   * Main processing function
-   */
   async process(): Promise<ImageOptimizationResult[]> {
-    const startTime = Date.now()
-    this.results = []
+    const started = Date.now()
+    const input = await realpath(this.inputDir)
+    const output = await resolveDestination(path.resolve(this.outputDir))
+    const inputStats = await stat(input)
+    if (!inputStats.isDirectory() && !inputStats.isFile()) {
+      throw new Error('Input must be an image or directory')
+    }
+    const inputRoot = inputStats.isDirectory() ? input : path.dirname(input)
+    if (path.relative(inputRoot, output) === '') {
+      throw new Error('Choose a different output directory to protect the originals')
+    }
 
-    try {
-      // Create output directory if it doesn't exist
-      this.ensureOutputDir()
+    const extension = path.extname(input).toLowerCase()
+    if (inputStats.isFile() && !formats.has(extension)) {
+      throw new Error('Unsupported input extension')
+    }
+    const files = inputStats.isDirectory()
+      ? scanFiles(input, {
+          recursive: this.config.recursive ?? true,
+          extensions: [...formats.keys()],
+          excludeDirectory: output,
+        })
+      : [{ path: input, filename: path.basename(input), extension, size: inputStats.size }]
 
-      // Scan for image files
-      logger.info(`🔍 Scanning ${this.inputDir}...`)
-      const files = scanFiles(this.inputDir, {
-        recursive: true,
-        extensions: ['.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.avif'],
-      })
-
-      if (files.length === 0) {
-        logger.warn('⚠️ No image files found')
-        return []
+    const results: ImageOptimizationResult[] = []
+    const reserved = new Set<string>()
+    const jobs = files.map((file) => {
+      const relative = this.config.output.preserveStructure ? path.relative(inputRoot, file.path) : file.filename
+      const name = path.parse(relative)
+      const primary = path.join(output, name.dir, name.name + this.config.output.suffix + name.ext)
+      const targets = [primary]
+      if (['.jpg', '.jpeg', '.png', '.gif'].includes(file.extension)) {
+        for (const format of ['webp', 'avif'] as const) {
+          if (this.config.convertTo[format].enabled) {
+            const converted = path.join(output, name.dir, name.name + this.config.output.suffix + '.' + format)
+            targets.push(converted)
+          }
+        }
       }
+      const keys = targets.map((target) => (process.platform === 'win32' ? target.toLowerCase() : target))
+      const conflict = keys.some((key) => reserved.has(key))
+      keys.forEach((key) => reserved.add(key))
+      return { file, primary, targets, conflict }
+    })
 
-      logger.info(`📊 Found ${files.length} image files`)
-
-      // Process each file
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i]
-
-        // Update progress
-        this.emitProgress({
-          current: i + 1,
-          total: files.length,
-          percentage: Math.round(((i + 1) / files.length) * 100),
+    let next = 0
+    let completed = 0
+    const worker = async () => {
+      while (next < jobs.length) {
+        const index = next++
+        const { file, primary, targets, conflict } = jobs[index]!
+        const result: ImageOptimizationResult = {
+          inputPath: file.path,
+          outputPath: primary,
+          inputSize: file.size,
+          outputSize: 0,
+          ratio: 0,
+          format: file.extension.slice(1),
+          time: 0,
+          status: 'error',
+        }
+        const fileStarted = Date.now()
+        try {
+          if (conflict) {
+            throw new Error('Conflicting output name; use separate directories or rename the inputs')
+          }
+          await this.processFile(file, targets, result)
+        } catch (error) {
+          const failure = error instanceof Error ? error : new Error(String(error))
+          result.status = 'error'
+          result.error = failure.message
+          this.errorCallback?.(failure, file.path)
+        }
+        result.time = Date.now() - fileStarted
+        results[index] = result
+        completed++
+        this.progressCallback?.({
+          current: completed,
+          total: jobs.length,
+          percentage: Math.round((completed / jobs.length) * 100),
           currentFile: file.filename,
           status: 'processing',
         })
-
-        try {
-          const result = await this.processFile(file, startTime)
-          this.results.push(result)
-
-          if (result.status === 'success') {
-            logger.info(
-              `✅ ${result.inputPath}: ${result.ratio}% saved (${this.formatBytes(result.inputSize)} → ${this.formatBytes(result.outputSize)})`,
-            )
-          } else if (result.status === 'error') {
-            logger.error(`❌ ${result.inputPath}: ${result.error}`)
-          }
-        } catch (error) {
-          const errorMsg = error instanceof Error ? error.message : String(error)
-          logger.error(`❌ Error processing ${file.filename}: ${errorMsg}`)
-
-          this.errorCallback?.(error instanceof Error ? error : new Error(errorMsg), file.path)
-
-          this.results.push({
-            inputPath: file.path,
-            outputPath: path.join(this.outputDir, file.filename),
-            inputSize: file.size,
-            outputSize: 0,
-            ratio: 0,
-            format: file.extension.substring(1),
-            time: Date.now() - startTime,
-            status: 'error',
-            error: errorMsg,
-          })
-        }
-      }
-
-      // Emit final progress
-      this.emitProgress({
-        current: files.length,
-        total: files.length,
-        percentage: 100,
-        status: 'completed',
-      })
-
-      // Log summary
-      this.logSummary()
-
-      return this.results
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error)
-      logger.error(`Fatal error: ${errorMsg}`)
-      throw error
-    }
-  }
-
-  /**
-   * Process individual file
-   */
-  private async processFile(
-    file: { path: string; filename: string; extension: string; size: number },
-    batchStartTime: number,
-  ): Promise<ImageOptimizationResult> {
-    const startTime = Date.now()
-
-    try {
-      // Read file
-      const inputBuffer = fs.readFileSync(file.path)
-      const format = file.extension.substring(1).toLowerCase()
-
-      // Create optimizer
-      const optimizer = createOptimizer(format)
-      const formatConfig = this.config.formats[format as keyof typeof this.config.formats]
-
-      // Optimize
-      const optimizeResult = await optimizer.optimize(inputBuffer, {
-        quality: formatConfig?.quality,
-        removeMetadata: this.config.removeMetadata,
-      })
-
-      // Create output path
-      const outputPath = path.join(this.outputDir, file.filename)
-      const outputDir = path.dirname(outputPath)
-
-      // Ensure output directory exists
-      if (!fs.existsSync(outputDir)) {
-        fs.mkdirSync(outputDir, { recursive: true })
-      }
-
-      // Write optimized file
-      fs.writeFileSync(outputPath, optimizeResult.buffer)
-
-      return {
-        inputPath: file.path,
-        outputPath,
-        inputSize: file.size,
-        outputSize: optimizeResult.size,
-        ratio: optimizeResult.ratio,
-        format,
-        time: Date.now() - startTime,
-        status: 'success',
-      }
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error)
-
-      return {
-        inputPath: file.path,
-        outputPath: path.join(this.outputDir, file.filename),
-        inputSize: file.size,
-        outputSize: 0,
-        ratio: 0,
-        format: file.extension.substring(1),
-        time: Date.now() - startTime,
-        status: 'error',
-        error: errorMsg,
       }
     }
+    await Promise.all(Array.from({ length: Math.min(jobs.length, this.config.workers ?? 1) }, worker))
+    this.progressCallback?.({ current: jobs.length, total: jobs.length, percentage: 100, status: 'completed' })
+    this.processingTime = Date.now() - started
+    this.results = results
+    return results
   }
 
-  /**
-   * Ensure output directory exists
-   */
-  private ensureOutputDir(): void {
-    if (!fs.existsSync(this.outputDir)) {
-      fs.mkdirSync(this.outputDir, { recursive: true })
-      logger.debug(`Created output directory: ${this.outputDir}`)
+  private async processFile(file: ScannedFile, targets: string[], result: ImageOptimizationResult) {
+    const format = formats.get(file.extension)
+    if (!format) {
+      throw new Error('Unsupported image format')
     }
-  }
-
-  /**
-   * Emit progress callback
-   */
-  private emitProgress(progress: ProcessingProgress): void {
-    if (this.progressCallback) {
-      this.progressCallback(progress)
+    const input = await readFile(file.path)
+    const metadata = await inspectImage(input, format)
+    const animated = (metadata.pages ?? 1) > 1
+    const colorOrOrientation = Boolean(metadata.icc || (metadata.orientation && metadata.orientation !== 1))
+    const formatConfig =
+      format === 'jpg' || format === 'png' || format === 'gif' ? this.config.formats[format] : undefined
+    const preserveMetadata = formatConfig?.removeMetadata === false
+    const copy = animated || colorOrOrientation || preserveMetadata
+    const optimize = !copy && (formatConfig || (format === 'svg' && this.config.formats.svg.minify))
+    const encoded = optimize && !this.config.dryRun ? await encodeImage(input, file.path, this.config, 'none') : input
+    const contents = encoded.length < input.length ? encoded : input
+    const warnings: string[] = []
+    if (copy) {
+      warnings.push('Original copied to preserve animation, orientation, color profile or requested metadata')
     }
+    result.warnings = warnings
+    if (this.config.dryRun) {
+      result.status = 'skipped'
+      result.outputSize = input.length
+      return
+    }
+    await writeNewFile(result.outputPath, contents)
+    result.outputSize = contents.length
+    result.ratio = reduction(input.length, contents.length)
+    if (!copy) {
+      for (const target of targets.slice(1)) {
+        const conversion = path.extname(target) === '.webp' ? 'webp' : 'avif'
+        const start = Date.now()
+        const converted = await encodeImage(input, file.path, this.config, conversion)
+        await inspectImage(converted, conversion)
+        await writeNewFile(target, converted)
+        result.conversions ??= []
+        result.conversions.push({
+          format: conversion,
+          outputPath: target,
+          outputSize: converted.length,
+          ratio: reduction(input.length, converted.length),
+          time: Date.now() - start,
+        })
+      }
+    }
+    result.status = 'success'
   }
 
-  /**
-   * Format bytes to human readable
-   */
-  private formatBytes(bytes: number): string {
-    if (bytes === 0) return '0 B'
-    const k = 1024
-    const sizes = ['B', 'KB', 'MB', 'GB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i]
+  getResults(): ImageOptimizationResult[] {
+    return this.results
   }
 
-  /**
-   * Calculate statistics
-   */
-  private calculateStats(): ProcessingStats {
-    const successCount = this.results.filter((r) => r.status === 'success').length
-    const errorCount = this.results.filter((r) => r.status === 'error').length
-    const skippedCount = this.results.filter((r) => r.status === 'skipped').length
-
-    const totalInputSize = this.results.reduce((sum, r) => sum + r.inputSize, 0)
-    const totalOutputSize = this.results.reduce((sum, r) => sum + r.outputSize, 0)
-    const totalReduction = totalInputSize - totalOutputSize
-
-    const processingTime = this.results.reduce((sum, r) => sum + r.time, 0)
-
+  getStats(): ProcessingStats {
+    const successCount = this.results.filter((result) => result.status === 'success').length
+    const errorCount = this.results.filter((result) => result.status === 'error').length
+    const success = this.results.filter((result) => result.status === 'success')
+    const totalInputSize = success.reduce((sum, result) => sum + result.inputSize, 0)
+    const totalOutputSize = success.reduce((sum, result) => sum + result.outputSize, 0)
     return {
       totalFiles: this.results.length,
       processedFiles: this.results.length,
       successCount,
       errorCount,
-      skippedCount,
+      skippedCount: this.results.length - successCount - errorCount,
       totalInputSize,
       totalOutputSize,
-      totalReduction,
-      averageRatio: successCount > 0 ? Math.round(totalReduction / successCount) : 0,
-      processingTime,
-      filesPerSecond: processingTime > 0 ? Math.round((this.results.length / processingTime) * 1000) : 0,
+      totalReduction: totalInputSize - totalOutputSize,
+      averageRatio: reduction(totalInputSize, totalOutputSize),
+      processingTime: this.processingTime,
+      filesPerSecond: this.processingTime ? Math.round((this.results.length * 1000) / this.processingTime) : 0,
     }
-  }
-
-  /**
-   * Log processing summary
-   */
-  private logSummary(): void {
-    const stats = this.calculateStats()
-
-    logger.info('\n📈 Processing Summary:')
-    logger.info(`  Total Files: ${stats.totalFiles}`)
-    logger.info(`  ✅ Success: ${stats.successCount}`)
-    logger.info(`  ❌ Errors: ${stats.errorCount}`)
-    logger.info(`  ⏭️  Skipped: ${stats.skippedCount}`)
-    logger.info(`  Total Size: ${this.formatBytes(stats.totalInputSize)} → ${this.formatBytes(stats.totalOutputSize)}`)
-    logger.info(`  📉 Total Reduction: ${this.formatBytes(stats.totalReduction)} (${stats.averageRatio}%)`)
-    logger.info(`  ⏱️  Time: ${(stats.processingTime / 1000).toFixed(2)}s`)
-    logger.info(`  🚀 Speed: ${stats.filesPerSecond} files/sec\n`)
-  }
-
-  /**
-   * Get processing results
-   */
-  getResults(): ImageOptimizationResult[] {
-    return this.results
-  }
-
-  /**
-   * Get processing statistics
-   */
-  getStats(): ProcessingStats {
-    return this.calculateStats()
   }
 }
 
-/**
- * Convenience function to process images
- */
 export async function processImages(
   inputDir: string,
   outputDir: string,
@@ -288,8 +253,7 @@ export async function processImages(
   progressCallback?: ProgressCallback,
   errorCallback?: ErrorCallback,
 ): Promise<ImageOptimizationResult[]> {
-  const processor = new Processor(inputDir, outputDir, config, progressCallback, errorCallback)
-  return processor.process()
+  return new Processor(inputDir, outputDir, config, progressCallback, errorCallback).process()
 }
 
 export default Processor

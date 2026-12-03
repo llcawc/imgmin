@@ -3,8 +3,6 @@
  * Tests the public API surface
  */
 
-import type { ImageOptimizationResult, ProcessingProgress } from '../../src/index.ts'
-
 import fs from 'fs'
 import path from 'path'
 
@@ -18,6 +16,7 @@ import {
   Processor,
   loadConfig,
   scanFiles,
+  type ImageOptimizationResult,
 } from '../../src/index.ts'
 
 // Test directories
@@ -35,11 +34,10 @@ function createTestImages() {
   }
 
   // Create a simple PNG test file (8x8 red pixels)
-  const pngData = Buffer.from([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
-    0x08, 0x00, 0x00, 0x00, 0x08, 0x08, 0x02, 0x00, 0x00, 0x00, 0x4b, 0x6d, 0x02, 0xdc, 0x00, 0x00, 0x01, 0x0e, 0x49,
-    0x44, 0x41, 0x54, 0x78, 0x9c, 0x62, 0xf8, 0x0f, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0xfe, 0x82, 0x82, 0x82,
-  ])
+  const pngData = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC',
+    'base64',
+  )
 
   fs.writeFileSync(path.join(TEST_INPUT, 'test1.png'), pngData)
   fs.writeFileSync(path.join(TEST_INPUT, 'test2.png'), pngData)
@@ -83,7 +81,7 @@ describe('Public API', () => {
 
     it('should support progress callback', async () => {
       let progressCalled = false
-      const onProgress = (progress: ProcessingProgress) => {
+      const onProgress = () => {
         progressCalled = true
       }
 
@@ -94,7 +92,7 @@ describe('Public API', () => {
 
     it('should support error callback', async () => {
       let errorCalled = false
-      const onError = (error: Error) => {
+      const onError = () => {
         errorCalled = true
       }
 
@@ -217,5 +215,3 @@ describe('Public API', () => {
     })
   })
 })
-
-export {}

@@ -1,171 +1,95 @@
-/**
- * Configuration Manager - loads, merges, and validates configurations
- * Priority: CLI args > JSON config > defaults
- */
+import type { ImgminConfig } from '../types/config.ts'
+import type { ImageProcessingOptions } from '../types/index.ts'
 
-import type { ImgminConfig } from '../types/config'
-import type { CliOptions } from '../types/index'
-
-import fs from 'fs'
-import path from 'path'
+import { readFileSync } from 'node:fs'
 
 import logger from '../utils/logger.ts'
-import { DEFAULT_CONFIG, getAllDefaults, getFormatDefaults } from './defaults.ts'
-import { validateConfig, safeValidateConfig } from './schema.ts'
+import { getAllDefaults, getFormatDefaults } from './defaults.ts'
+import { validateConfig } from './schema.ts'
 
-/**
- * Load configuration from JSON file
- */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readConfig(path: string): Record<string, unknown> {
+  const json: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  if (!isRecord(json)) {
+    throw new Error('Expected a JSON configuration object')
+  }
+  return json
+}
+
 export function loadJsonConfig(configPath?: string): Partial<ImgminConfig> {
   if (!configPath) {
     return {}
   }
-
   try {
-    if (!fs.existsSync(configPath)) {
-      logger.warn(`Config file not found: ${configPath}`)
-      return {}
-    }
-
-    const content = fs.readFileSync(configPath, 'utf-8')
-    const config = JSON.parse(content)
-    logger.info(`✅ Loaded config from: ${configPath}`)
-    return config
+    return readConfig(configPath)
   } catch (error) {
-    logger.error(`Failed to load config: ${error instanceof Error ? error.message : String(error)}`)
+    logger.warn(`Could not load config: ${String(error)}`)
     return {}
   }
 }
 
-/**
- * Convert CLI options to config object
- */
-export function cliOptionsToConfig(options: Partial<CliOptions>): Partial<ImgminConfig> {
-  const config: Partial<ImgminConfig> = {}
+function merge(defaults: Record<string, unknown>, overrides: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(defaults).map(([key, value]) => {
+      if (!Object.prototype.hasOwnProperty.call(overrides, key)) {
+        return [key, value]
+      }
+      const override = overrides[key]
+      return [key, isRecord(value) && isRecord(override) ? merge(value, override) : override]
+    }),
+  )
+}
 
+function applyOverrides(config: ImgminConfig, options: ImageProcessingOptions): ImgminConfig {
   if (options.quality !== undefined) {
-    config.formats = {
-      ...DEFAULT_CONFIG.formats,
-      jpg: { ...DEFAULT_CONFIG.formats.jpg, quality: options.quality },
-      png: { ...DEFAULT_CONFIG.formats.png },
-      gif: { ...DEFAULT_CONFIG.formats.gif },
-      svg: { ...DEFAULT_CONFIG.formats.svg },
-    }
+    config.formats.jpg.quality = options.quality
   }
-
   if (options.removeMetadata !== undefined) {
-    if (!config.formats) {
-      config.formats = { ...DEFAULT_CONFIG.formats }
-    }
-    config.formats.jpg.removeMetadata = options.removeMetadata
-    config.formats.png.removeMetadata = options.removeMetadata
-    config.formats.gif.removeMetadata = options.removeMetadata
-  }
-
-  if (options.convertWebp !== undefined || options.convertAvif !== undefined) {
-    config.convertTo = { ...DEFAULT_CONFIG.convertTo }
-    if (options.convertWebp !== undefined) {
-      config.convertTo.webp.enabled = options.convertWebp
-    }
-    if (options.convertAvif !== undefined) {
-      config.convertTo.avif.enabled = options.convertAvif
+    for (const format of [config.formats.jpg, config.formats.png, config.formats.gif]) {
+      format.removeMetadata = options.removeMetadata
     }
   }
-
-  if (options.workers !== undefined) {
-    config.workers = options.workers
+  config.convertTo.webp.enabled = options.convertWebp ?? config.convertTo.webp.enabled
+  config.convertTo.avif.enabled = options.convertAvif ?? config.convertTo.avif.enabled
+  config.workers = options.workers ?? config.workers
+  config.verbose = options.verbose ?? config.verbose
+  if (options.recursive !== undefined) {
+    config.recursive = options.recursive
   }
-
-  if (options.verbose !== undefined) {
-    config.verbose = options.verbose
+  if (options.dryRun !== undefined) {
+    config.dryRun = options.dryRun
   }
-
   return config
 }
 
-/**
- * Deep merge two configuration objects
- */
-function deepMerge<T extends Record<string, any>>(target: T, source: Partial<T>): T {
-  const result = { ...target }
-
-  for (const key in source) {
-    if (source.hasOwnProperty(key)) {
-      const sourceValue = source[key]
-      const targetValue = result[key]
-
-      if (
-        sourceValue !== null &&
-        typeof sourceValue === 'object' &&
-        !Array.isArray(sourceValue) &&
-        targetValue !== null &&
-        typeof targetValue === 'object'
-      ) {
-        result[key] = deepMerge(targetValue, sourceValue)
-      } else if (sourceValue !== undefined) {
-        ;(result[key] as any) = sourceValue
-      }
-    }
-  }
-
-  return result
+export function cliOptionsToConfig(options: ImageProcessingOptions): Partial<ImgminConfig> {
+  return applyOverrides(getAllDefaults(), options)
 }
 
-/**
- * Load and merge configurations from multiple sources
- * Priority: CLI > JSON > defaults
- */
-export function loadConfig(options: {
-  cliOptions?: Partial<CliOptions>
-  configPath?: string
-  verbose?: boolean
-}): ImgminConfig {
-  try {
-    // Start with defaults
-    let config = getAllDefaults()
-
-    // Merge JSON config if provided
-    if (options.configPath) {
-      const jsonConfig = loadJsonConfig(options.configPath)
-      config = deepMerge(config, jsonConfig)
-    }
-
-    // Merge CLI options if provided
-    if (options.cliOptions) {
-      const cliConfig = cliOptionsToConfig(options.cliOptions)
-      config = deepMerge(config, cliConfig)
-    }
-
-    // Override verbose if specified in options
-    if (options.verbose !== undefined) {
-      config.verbose = options.verbose
-    }
-
-    // Validate final configuration
-    const validated = validateConfig(config)
-
-    if (options.verbose) {
-      logger.debug(`Final config: ${JSON.stringify(validated, null, 2)}`)
-    }
-
-    return validated
-  } catch (error) {
-    logger.error(`Config validation failed: ${error instanceof Error ? error.message : String(error)}`)
-    throw error
-  }
+export function loadConfig(
+  options: {
+    cliOptions?: ImageProcessingOptions
+    configPath?: string
+    verbose?: boolean
+  } = {},
+): ImgminConfig {
+  const defaults = getAllDefaults()
+  const config = options.configPath
+    ? validateConfig(merge({ ...defaults, recursive: undefined, dryRun: undefined }, readConfig(options.configPath)))
+    : defaults
+  return validateConfig(
+    applyOverrides(config, { ...options.cliOptions, verbose: options.verbose ?? options.cliOptions?.verbose }),
+  )
 }
 
-/**
- * Get format-specific configuration
- */
-export function getFormatConfig(config: ImgminConfig, format: string) {
-  const formatKey = format.toLowerCase() as keyof typeof config.formats
-  return config.formats[formatKey] || getFormatDefaults(formatKey)
+export function getFormatConfig<F extends keyof ImgminConfig['formats']>(
+  config: ImgminConfig,
+  format: F,
+): ImgminConfig['formats'][F] {
+  return config.formats[format] ?? getFormatDefaults(format)
 }
 
-export default {
-  loadConfig,
-  loadJsonConfig,
-  cliOptionsToConfig,
-  getFormatConfig,
-}
+export default { loadConfig, loadJsonConfig, cliOptionsToConfig, getFormatConfig }
