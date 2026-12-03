@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## [0.2.0] - 2026-12-04
 
+### Removed
+
+- Legacy JavaScript placeholder modules: `src/cli.js`, `src/index.js`, `src/config/defaults.js`, `src/utils/logger.js` (ESM API, CLI and build are implemented in TypeScript under `src/`).
+- `test:coverage` and `clean` npm scripts; `start` now runs `tsx bin/imgmin.ts -i ./images -o ./out`.
+
+### Changed
+
+- Rearchitected the project: image processing is now delegated to the `psimage` package instead of the previously attempted in-house reimplementation of the same functionality.
 - Use psimage for JPEG, PNG, static GIF and SVG optimization and WebP/AVIF conversion.
 - Restore the CLI and ESM API build, configuration precedence, dry runs and safe output handling.
 - See the README for current Node.js requirements, encoder dependencies and format limitations.
