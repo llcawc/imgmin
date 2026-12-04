@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import fs from "fs";
@@ -214,6 +214,59 @@ function scanFiles(inputDir, options = {}) {
 	logger.info(`✅ Found ${files.length} image files`);
 	return files;
 }
+/**
+* Сканирование всех файлов без фильтра (рекурсивно или нет)
+*/
+function scanAllFilesRecursive(dir, recursive, excludeDirectory) {
+	const files = [];
+	try {
+		const entries = fs.readdirSync(dir, { withFileTypes: true });
+		for (const entry of entries) {
+			const fullPath = path$1.join(dir, entry.name);
+			try {
+				if (entry.isDirectory()) {
+					if (fullPath === excludeDirectory) continue;
+					if (recursive) {
+						const subFiles = scanAllFilesRecursive(fullPath, recursive, excludeDirectory);
+						files.push(...subFiles);
+					}
+				} else if (entry.isFile()) {
+					const ext = path$1.extname(entry.name).toLowerCase();
+					const stats = fs.statSync(fullPath);
+					files.push({
+						path: fullPath,
+						filename: entry.name,
+						extension: ext,
+						size: stats.size
+					});
+				}
+			} catch (error) {
+				logger.warn(`Failed to process ${fullPath}: ${error instanceof Error ? error.message : String(error)}`);
+			}
+		}
+	} catch (error) {
+		logger.warn(`Failed to scan directory ${dir}: ${error instanceof Error ? error.message : String(error)}`);
+	}
+	return files;
+}
+/**
+* Сканирование всех файлов (для обработки и копирования)
+*/
+function scanAllFiles(inputDir, options = {}) {
+	const { recursive = true } = options;
+	if (!fs.existsSync(inputDir)) {
+		logger.error(`Input directory does not exist: ${inputDir}`);
+		return [];
+	}
+	if (!fs.statSync(inputDir).isDirectory()) {
+		logger.error(`Path is not a directory: ${inputDir}`);
+		return [];
+	}
+	logger.debug(`🔍 Scanning all files in directory: ${inputDir} (recursive: ${recursive})`);
+	const files = scanAllFilesRecursive(inputDir, recursive, options.excludeDirectory);
+	logger.debug(`✅ Found ${files.length} total files`);
+	return files;
+}
 // src/optimizers/psimage-engine.ts
 async function inspectImage(input, format) {
 	const metadata = await sharp(input).metadata();
@@ -282,6 +335,9 @@ const formats = /* @__PURE__ */ new Map([
 	[".webp", "webp"],
 	[".avif", "avif"]
 ]);
+function isImageFile(extension) {
+	return formats.has(extension.toLowerCase());
+}
 function reduction(input, output) {
 	return input ? Math.round((1 - output / input) * 1e4) / 100 : 0;
 }
@@ -307,6 +363,19 @@ async function writeNewFile(output, contents) {
 		if (!existing.isFile() || existing.size !== contents.length || !(await readFile(output)).equals(contents)) throw new Error("Output already exists; use a different output directory or suffix");
 	}
 }
+async function copyNewFile(output, source) {
+	const directory = path.dirname(output);
+	if (path.relative(directory, await resolveDestination(directory)) !== "") throw new Error("Output directory resolves through a symbolic link");
+	await mkdir(directory, { recursive: true });
+	if (!await copyFile(source, output, 1).then(() => true, (error) => {
+		if (error instanceof Error && "code" in error && error.code === "EEXIST") return false;
+		throw error;
+	})) {
+		const existing = await lstat(output);
+		const sourceStats = await stat(source);
+		if (!existing.isFile() || existing.size !== sourceStats.size || existing.mtimeMs !== sourceStats.mtimeMs) throw new Error("Output already exists; use a different output directory");
+	}
+}
 var Processor = class {
 	constructor(inputDir, outputDir, config, progressCallback, errorCallback) {
 		this.inputDir = inputDir;
@@ -327,9 +396,8 @@ var Processor = class {
 		if (path.relative(inputRoot, output) === "") throw new Error("Choose a different output directory to protect the originals");
 		const extension = path.extname(input).toLowerCase();
 		if (inputStats.isFile() && !formats.has(extension)) throw new Error("Unsupported input extension");
-		const files = inputStats.isDirectory() ? scanFiles(input, {
+		const allFiles = inputStats.isDirectory() ? scanAllFiles(input, {
 			recursive: this.config.recursive ?? true,
-			extensions: [...formats.keys()],
 			excludeDirectory: output
 		}) : [{
 			path: input,
@@ -337,9 +405,11 @@ var Processor = class {
 			extension,
 			size: inputStats.size
 		}];
+		const imageFiles = allFiles.filter((file) => isImageFile(file.extension));
+		const otherFiles = allFiles.filter((file) => !isImageFile(file.extension));
 		const results = [];
 		const reserved = /* @__PURE__ */ new Set();
-		const jobs = files.map((file) => {
+		const imageJobs = imageFiles.map((file) => {
 			const relative = this.config.output.preserveStructure ? path.relative(inputRoot, file.path) : file.filename;
 			const name = path.parse(relative);
 			const primary = path.join(output, name.dir, name.name + this.config.output.suffix + name.ext);
@@ -362,43 +432,85 @@ var Processor = class {
 				file,
 				primary,
 				targets,
-				conflict
+				conflict,
+				type: "image"
 			};
 		});
+		const otherJobs = otherFiles.map((file) => {
+			const relative = this.config.output.preserveStructure ? path.relative(inputRoot, file.path) : file.filename;
+			const outputPath = path.join(output, relative);
+			const key = process.platform === "win32" ? outputPath.toLowerCase() : outputPath;
+			const conflict = reserved.has(key);
+			reserved.add(key);
+			return {
+				file,
+				outputPath,
+				conflict,
+				type: "file"
+			};
+		});
+		const jobs = [...imageJobs, ...otherJobs];
 		let next = 0;
 		let completed = 0;
 		const worker = async () => {
 			while (next < jobs.length) {
 				const index = next++;
-				const { file, primary, targets, conflict } = jobs[index];
-				const result = {
-					inputPath: file.path,
-					outputPath: primary,
-					inputSize: file.size,
-					outputSize: 0,
-					ratio: 0,
-					format: file.extension.slice(1),
-					time: 0,
-					status: "error"
-				};
+				const job = jobs[index];
 				const fileStarted = Date.now();
-				try {
-					if (conflict) throw new Error("Conflicting output name; use separate directories or rename the inputs");
-					await this.processFile(file, targets, result);
-				} catch (error) {
-					const failure = error instanceof Error ? error : new Error(String(error));
-					result.status = "error";
-					result.error = failure.message;
-					this.errorCallback?.(failure, file.path);
+				if (job.type === "image") {
+					const { file, primary, targets, conflict } = job;
+					const result = {
+						inputPath: file.path,
+						outputPath: primary,
+						inputSize: file.size,
+						outputSize: 0,
+						ratio: 0,
+						format: file.extension.slice(1),
+						time: 0,
+						status: "error"
+					};
+					try {
+						if (conflict) throw new Error("Conflicting output name; use separate directories or rename the inputs");
+						await this.processFile(file, targets, result);
+					} catch (error) {
+						const failure = error instanceof Error ? error : new Error(String(error));
+						result.status = "error";
+						result.error = failure.message;
+						this.errorCallback?.(failure, file.path);
+					}
+					result.time = Date.now() - fileStarted;
+					results[index] = result;
+				} else {
+					const { file, outputPath, conflict } = job;
+					const result = {
+						inputPath: file.path,
+						outputPath,
+						inputSize: file.size,
+						outputSize: file.size,
+						ratio: 0,
+						format: file.extension.slice(1),
+						time: 0,
+						status: "error"
+					};
+					try {
+						if (conflict) throw new Error("Conflicting output name; use separate directories");
+						if (!this.config.dryRun) await copyNewFile(outputPath, file.path);
+						result.status = "success";
+					} catch (error) {
+						const failure = error instanceof Error ? error : new Error(String(error));
+						result.status = "error";
+						result.error = failure.message;
+						this.errorCallback?.(failure, file.path);
+					}
+					result.time = Date.now() - fileStarted;
+					results[index] = result;
 				}
-				result.time = Date.now() - fileStarted;
-				results[index] = result;
 				completed++;
 				this.progressCallback?.({
 					current: completed,
 					total: jobs.length,
 					percentage: Math.round(completed / jobs.length * 100),
-					currentFile: file.filename,
+					currentFile: job.file.filename,
 					status: "processing"
 				});
 			}
@@ -483,4 +595,4 @@ async function processImages(inputDir, outputDir, config, progressCallback, erro
 }
 export { logger as a, validateConfig as i, processImages as n, scanFiles as r, Processor as t };
 
-//# sourceMappingURL=processor-C10mz4y_.mjs.map
+//# sourceMappingURL=processor-CkFkNO5r.mjs.map

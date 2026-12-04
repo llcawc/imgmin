@@ -15,5 +15,3 @@ The [English README](../README.md) and [Russian README](../README.ru.md) define 
 ## License
 
 MIT © 2026 pasmurno by [llcawc](https://github.com/llcawc). Made with ❤️ for beautiful architecture.
-
-

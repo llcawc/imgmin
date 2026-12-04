@@ -184,8 +184,80 @@ export function sortFiles(files: ScannedFile[], sortBy: 'name' | 'size' | 'ext' 
   return sorted
 }
 
+/**
+ * Сканирование всех файлов без фильтра (рекурсивно или нет)
+ */
+function scanAllFilesRecursive(dir: string, recursive: boolean, excludeDirectory?: string): ScannedFile[] {
+  const files: ScannedFile[] = []
+
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name)
+
+      try {
+        if (entry.isDirectory()) {
+          if (fullPath === excludeDirectory) {
+            continue
+          }
+          // Рекурсивно сканируем поддиректории только если recursive=true
+          if (recursive) {
+            const subFiles = scanAllFilesRecursive(fullPath, recursive, excludeDirectory)
+            files.push(...subFiles)
+          }
+        } else if (entry.isFile()) {
+          const ext = path.extname(entry.name).toLowerCase()
+          const stats = fs.statSync(fullPath)
+          files.push({
+            path: fullPath,
+            filename: entry.name,
+            extension: ext,
+            size: stats.size,
+          })
+        }
+      } catch (error) {
+        logger.warn(`Failed to process ${fullPath}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  } catch (error) {
+    logger.warn(`Failed to scan directory ${dir}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  return files
+}
+
+/**
+ * Сканирование всех файлов (для обработки и копирования)
+ */
+export function scanAllFiles(inputDir: string, options: ScanOptions = {}): ScannedFile[] {
+  const { recursive = true } = options
+
+  // Проверка, что директория существует
+  if (!fs.existsSync(inputDir)) {
+    logger.error(`Input directory does not exist: ${inputDir}`)
+    return []
+  }
+
+  // Проверка, что это директория
+  const stats = fs.statSync(inputDir)
+  if (!stats.isDirectory()) {
+    logger.error(`Path is not a directory: ${inputDir}`)
+    return []
+  }
+
+  logger.debug(`🔍 Scanning all files in directory: ${inputDir} (recursive: ${recursive})`)
+
+  const files = scanAllFilesRecursive(inputDir, recursive, options.excludeDirectory)
+
+  logger.debug(`✅ Found ${files.length} total files`)
+
+  return files
+}
+
 export default {
   scanFiles,
+  scanAllFiles,
   filterBySize,
   sortFiles,
 }

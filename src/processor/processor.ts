@@ -2,11 +2,11 @@ import type { ImgminConfig } from '../types/config.ts'
 import type { ImageOptimizationResult } from '../types/index.ts'
 import type { ErrorCallback, ProgressCallback, ProcessingStats } from './types.ts'
 
-import { lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { validateConfig } from '../config/schema.ts'
-import { scanFiles, type ScannedFile } from '../file-scanner/file-scanner.ts'
+import { scanAllFiles, type ScannedFile } from '../file-scanner/file-scanner.ts'
 import { encodeImage, inspectImage, type InputFormat } from '../optimizers/psimage-engine.ts'
 
 const formats = new Map<string, InputFormat>([
@@ -18,6 +18,10 @@ const formats = new Map<string, InputFormat>([
   ['.webp', 'webp'],
   ['.avif', 'avif'],
 ])
+
+function isImageFile(extension: string): boolean {
+  return formats.has(extension.toLowerCase())
+}
 
 function reduction(input: number, output: number): number {
   return input ? Math.round((1 - output / input) * 10000) / 100 : 0
@@ -63,6 +67,32 @@ async function writeNewFile(output: string, contents: Buffer): Promise<void> {
   }
 }
 
+async function copyNewFile(output: string, source: string): Promise<void> {
+  const directory = path.dirname(output)
+  // Do not traverse links introduced inside the output tree.
+  if (path.relative(directory, await resolveDestination(directory)) !== '') {
+    throw new Error('Output directory resolves through a symbolic link')
+  }
+  await mkdir(directory, { recursive: true })
+  const written = await copyFile(source, output, 0x0001).then(
+    () => true,
+    (error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+        return false
+      }
+      throw error
+    },
+  )
+  if (!written) {
+    // Repeated runs with identical output are safe; a different file is a conflict.
+    const existing = await lstat(output)
+    const sourceStats = await stat(source)
+    if (!existing.isFile() || existing.size !== sourceStats.size || existing.mtimeMs !== sourceStats.mtimeMs) {
+      throw new Error('Output already exists; use a different output directory')
+    }
+  }
+}
+
 export class Processor {
   private readonly config: ImgminConfig
   private results: ImageOptimizationResult[] = []
@@ -95,17 +125,24 @@ export class Processor {
     if (inputStats.isFile() && !formats.has(extension)) {
       throw new Error('Unsupported input extension')
     }
-    const files = inputStats.isDirectory()
-      ? scanFiles(input, {
+
+    // Получаем все файлы (для обработки и копирования)
+    const allFiles = inputStats.isDirectory()
+      ? scanAllFiles(input, {
           recursive: this.config.recursive ?? true,
-          extensions: [...formats.keys()],
           excludeDirectory: output,
         })
       : [{ path: input, filename: path.basename(input), extension, size: inputStats.size }]
 
+    // Разделяем на изображения и остальные файлы
+    const imageFiles = allFiles.filter((file) => isImageFile(file.extension))
+    const otherFiles = allFiles.filter((file) => !isImageFile(file.extension))
+
     const results: ImageOptimizationResult[] = []
     const reserved = new Set<string>()
-    const jobs = files.map((file) => {
+
+    // Создаём задачи для изображений
+    const imageJobs = imageFiles.map((file) => {
       const relative = this.config.output.preserveStructure ? path.relative(inputRoot, file.path) : file.filename
       const name = path.parse(relative)
       const primary = path.join(output, name.dir, name.name + this.config.output.suffix + name.ext)
@@ -121,45 +158,91 @@ export class Processor {
       const keys = targets.map((target) => (process.platform === 'win32' ? target.toLowerCase() : target))
       const conflict = keys.some((key) => reserved.has(key))
       keys.forEach((key) => reserved.add(key))
-      return { file, primary, targets, conflict }
+      return { file, primary, targets, conflict, type: 'image' as const }
     })
+
+    // Создаём задачи для остальных файлов
+    const otherJobs = otherFiles.map((file) => {
+      const relative = this.config.output.preserveStructure ? path.relative(inputRoot, file.path) : file.filename
+      const outputPath = path.join(output, relative)
+      const key = process.platform === 'win32' ? outputPath.toLowerCase() : outputPath
+      const conflict = reserved.has(key)
+      reserved.add(key)
+      return { file, outputPath, conflict, type: 'file' as const }
+    })
+
+    const jobs = [...imageJobs, ...otherJobs]
 
     let next = 0
     let completed = 0
     const worker = async () => {
       while (next < jobs.length) {
         const index = next++
-        const { file, primary, targets, conflict } = jobs[index]!
-        const result: ImageOptimizationResult = {
-          inputPath: file.path,
-          outputPath: primary,
-          inputSize: file.size,
-          outputSize: 0,
-          ratio: 0,
-          format: file.extension.slice(1),
-          time: 0,
-          status: 'error',
-        }
+        const job = jobs[index]!
         const fileStarted = Date.now()
-        try {
-          if (conflict) {
-            throw new Error('Conflicting output name; use separate directories or rename the inputs')
+
+        if (job.type === 'image') {
+          const { file, primary, targets, conflict } = job
+          const result: ImageOptimizationResult = {
+            inputPath: file.path,
+            outputPath: primary,
+            inputSize: file.size,
+            outputSize: 0,
+            ratio: 0,
+            format: file.extension.slice(1),
+            time: 0,
+            status: 'error',
           }
-          await this.processFile(file, targets, result)
-        } catch (error) {
-          const failure = error instanceof Error ? error : new Error(String(error))
-          result.status = 'error'
-          result.error = failure.message
-          this.errorCallback?.(failure, file.path)
+          try {
+            if (conflict) {
+              throw new Error('Conflicting output name; use separate directories or rename the inputs')
+            }
+            await this.processFile(file, targets, result)
+          } catch (error) {
+            const failure = error instanceof Error ? error : new Error(String(error))
+            result.status = 'error'
+            result.error = failure.message
+            this.errorCallback?.(failure, file.path)
+          }
+          result.time = Date.now() - fileStarted
+          results[index] = result
+        } else {
+          // Копируем остальные файлы
+          const { file, outputPath, conflict } = job
+          const result: ImageOptimizationResult = {
+            inputPath: file.path,
+            outputPath,
+            inputSize: file.size,
+            outputSize: file.size,
+            ratio: 0,
+            format: file.extension.slice(1),
+            time: 0,
+            status: 'error',
+          }
+          try {
+            if (conflict) {
+              throw new Error('Conflicting output name; use separate directories')
+            }
+            if (!this.config.dryRun) {
+              await copyNewFile(outputPath, file.path)
+            }
+            result.status = 'success'
+          } catch (error) {
+            const failure = error instanceof Error ? error : new Error(String(error))
+            result.status = 'error'
+            result.error = failure.message
+            this.errorCallback?.(failure, file.path)
+          }
+          result.time = Date.now() - fileStarted
+          results[index] = result
         }
-        result.time = Date.now() - fileStarted
-        results[index] = result
+
         completed++
         this.progressCallback?.({
           current: completed,
           total: jobs.length,
           percentage: Math.round((completed / jobs.length) * 100),
-          currentFile: file.filename,
+          currentFile: job.file.filename,
           status: 'processing',
         })
       }

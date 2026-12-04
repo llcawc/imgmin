@@ -1,6 +1,6 @@
 {
   "name": "@pasmurno/imgmin",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Batch image optimization and conversion CLI and Node.js API powered by psimage.",
   "keywords": [
     "api",

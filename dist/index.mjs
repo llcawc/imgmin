@@ -1,5 +1,5 @@
-import { n as getAllDefaults, t as loadConfig } from "./config-manager-CyrI9uG1.mjs";
-import { a as logger, n as processImages, r as scanFiles, t as Processor } from "./processor-C10mz4y_.mjs";
+import { n as getAllDefaults, t as loadConfig } from "./config-manager-B0inl8pI.mjs";
+import { a as logger, n as processImages, r as scanFiles, t as Processor } from "./processor-CkFkNO5r.mjs";
 // src/index.ts
 /**
 * Main API function to optimize images in a directory

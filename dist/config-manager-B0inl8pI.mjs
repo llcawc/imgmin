@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { i as validateConfig } from "./processor-C10mz4y_.mjs";
+import { i as validateConfig } from "./processor-CkFkNO5r.mjs";
 const DEFAULT_CONFIG = {
 	formats: {
 		jpg: {
@@ -87,4 +87,4 @@ function loadConfig(options = {}) {
 }
 export { getAllDefaults as n, loadConfig as t };
 
-//# sourceMappingURL=config-manager-CyrI9uG1.mjs.map
+//# sourceMappingURL=config-manager-B0inl8pI.mjs.map

@@ -60,5 +60,3 @@ src/cli.ts реализует CLI; src/index.ts — публичный API; ка
 ## License
 
 MIT © 2026 pasmurno by [llcawc](https://github.com/llcawc). Made with ❤️ for beautiful architecture.
-
-

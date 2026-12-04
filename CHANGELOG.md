@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- Process directory inputs as complete file trees: supported images are optimized or converted, and files with other extensions are copied to the output directory.
+- Add the recursive processing option to control whether nested directories are scanned; directory processing remains recursive by default for compatibility.
+
+### Changed
+
+- Preserve the relative directory structure for copied non-image files when output.preserveStructure is enabled.
+- Run image optimization and ordinary file copying through the same worker pool and return a result for every discovered file.
+- Apply the same output-name and overwrite-conflict checks to optimized images and copied files.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed

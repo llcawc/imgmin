@@ -88,6 +88,8 @@ The `--input` / `--output` (or `-i` / `-o`) options are optional alternatives wh
 
 Subdirectory structure is preserved by default. A nested output directory is excluded from scanning. Originals and different existing outputs are never intentionally overwritten. An already existing byte-identical output is accepted; conflicting names or data are reported. A batch continues after a file error and the CLI returns exit code 1 if any file failed (or arguments/setup failed); help, an empty batch and a successful dry run return 0. The size summary compares primary files only.
 
+Directory input scans all files by default, not only supported image extensions. Supported images are optimized or converted; every other file is copied unchanged to the output directory. With structure preservation enabled, both image outputs and copied files keep their paths relative to the input directory. Use `--no-recursive` (or `recursive: false` in configuration) to process only files directly inside the input directory. Copying and optimization use the same conflict checks, so an existing different output is reported instead of overwritten.
+
 ## Formats and limits
 
 - JPEG is recompressed with MozJPEG (lossy). PNG uses OptiPNG (lossless pixel optimization); static GIF uses Gifsicle. SVG stays vector and is minified with SVGO. If optimization is not smaller, imgmin keeps the original bytes.

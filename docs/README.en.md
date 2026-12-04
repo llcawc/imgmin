@@ -35,7 +35,7 @@ TypeScript types describe object shape but do not validate external JSON at runt
 
 The class in src/processor/processor.ts connects path checks, discovery, encoding, and writing. Configuration is validated at construction. process resolves paths, checks that input is a file or directory, and rejects output equal to the input root to protect originals.
 
-A file creates one job; a directory invokes scanFiles with extensions and recursion settings. Output paths are precomputed. preserveStructure retains subdirectories; suffix is inserted before the extension. WebP/AVIF conversions are planned for JPEG/PNG/GIF. Output-name conflicts are detected in advance; Windows comparisons are case-insensitive.
+A file creates one job; a directory invokes scanAllFiles with the configured recursion setting (true by default), so supported images and other files are both discovered. Image jobs optimize or convert supported images; file jobs copy other files unchanged. Output paths are precomputed. preserveStructure retains subdirectories for both job types; suffix is inserted before image extensions. WebP/AVIF conversions are planned for JPEG/PNG/GIF. Output-name conflicts are detected in advance; Windows comparisons are case-insensitive.
 
 A worker is an async function, not a separate OS process. Workers take jobs from a shared queue using index next; the count is capped by the smaller of job count and config.workers. Promise.all waits for completion, and results retain their original indices. A file error is stored in its result and sent to errorCallback while other jobs continue. progressCallback reports intermediate progress. process returns results; getStats aggregates them.
 
@@ -51,13 +51,13 @@ src/optimizers/psimage-engine.ts puts the Buffer in Vinyl, passes it through Rea
 
 ## 6. Discovery, Naming, and Safe Writing
 
-src/file-scanner/file-scanner.ts selects files by case-insensitive extension; inspectImage verifies content later. Recursive discovery uses synchronous readdirSync/statSync, so a very large tree can block the event loop. Directory errors are logged and scanning continues.
+src/file-scanner/file-scanner.ts provides scanFiles for image-only discovery and scanAllFiles for directory processing. scanAllFiles includes files with any extension and respects recursive (true by default); inspectImage verifies supported image content later. Recursive discovery uses synchronous readdirSync/statSync, so a very large tree can block the event loop. Directory errors are logged and scanning continues.
 
 Output paths are relative to the input root. preserveStructure retains directories; otherwise files go directly into the output folder. The suffix is inserted before the extension.
 
 writeNewFile creates directories, checks symbolic links, and uses the wx flag: an existing file is not overwritten. If an existing file is byte-identical, a repeated run is safe; a different file causes an error suggesting another output directory or suffix.
 
-JPEG, PNG, GIF, SVG, WebP, and AVIF are recognized. Additional WebP/AVIF copies are planned only for JPEG/PNG/GIF. Animation is copied to preserve frames. These are limitations of the current implementation.
+JPEG, PNG, GIF, SVG, WebP, and AVIF are recognized as images. Additional WebP/AVIF copies are planned only for JPEG/PNG/GIF. Animation is copied to preserve frames. Files with other extensions are copied unchanged. These are limitations of the current implementation.
 
 ## 7. Results and Public API
 
@@ -82,5 +82,3 @@ package.json defines pnpm type-check, pnpm lint, pnpm fmt:check, pnpm test, and 
 ## License
 
 MIT © 2026 pasmurno by [llcawc](https://github.com/llcawc). Made with ❤️ for beautiful architecture.
-
-
