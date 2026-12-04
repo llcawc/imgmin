@@ -4,6 +4,8 @@ allowBuilds:
   mozjpeg-neo: true
   optipng-neo: true
   sharp: true
+minimumReleaseAgeExclude:
+    - psimage@0.1.0
 permissions:
   tsdown:
     skills: true
