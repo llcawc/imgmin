@@ -23,7 +23,7 @@ import logger from './utils/logger.ts'
  *
  * @example
  * ```typescript
- * import { optimizeImages } from 'imgmin'
+ * import { optimizeImages } from '@pasmurno/imgmin'
  *
  * const results = await optimizeImages('./images', './optimized', {
  *   quality: 80,
@@ -53,7 +53,7 @@ export async function optimizeImages(
  *
  * @example
  * ```typescript
- * import { getDefaultConfig } from 'imgmin'
+ * import { getDefaultConfig } from '@pasmurno/imgmin'
  *
  * const config = getDefaultConfig()
  * ```

@@ -21,17 +21,17 @@ pnpm должен разрешать install-скрипты нативных к�
 Требования: Node.js 22.18+ в ветке 22.x, 24.11+ в 24.x или 26+. Установите пакет в проект или глобально для CLI:
 
 ```sh
-npm install imgmin
-npm install --global imgmin
+npm install @pasmurno/imgmin
+npm install --global @pasmurno/imgmin
 ```
 
 При установке через pnpm разрешите install-скрипты нативных зависимостей кодировщиков, если менеджер пакетов запросит это. При наличии используется совместимый готовый бинарник; в противном случае зависимости могут потребовать инструменты нативной сборки.
 
-После локальной установки запускайте CLI через `npx imgmin` (или `pnpm exec imgmin`). При глобальной установке доступна команда `imgmin`. Например:
+После локальной установки запускайте CLI через `npx @pasmurno/imgmin` (или `pnpm exec imgmin`). При глобальной установке доступна команда `imgmin`. Имя npm-пакета scoped, но команда исполняемого файла остаётся `imgmin`. Например:
 
 ```sh
-npx imgmin ./images ./optimized
-npx imgmin ./images/photo.jpg ./optimized --convert webp
+npx @pasmurno/imgmin ./images ./optimized
+npx @pasmurno/imgmin ./images/photo.jpg ./optimized --convert webp
 ```
 
 Чтобы добавить повторно используемую команду в `package.json` проекта, задайте npm-скрипт и запускайте его через `npm run`:
@@ -49,7 +49,7 @@ npx imgmin ./images/photo.jpg ./optimized --convert webp
 Пакет поддерживает только ESM. Подключайте API из ES-модуля Node.js:
 
 ```js
-import { optimizeImages } from "imgmin";
+import { optimizeImages } from "@pasmurno/imgmin";
 
 const results = await optimizeImages("./images", "./optimized", {
   quality: 85,

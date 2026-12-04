@@ -72,7 +72,7 @@ export declare function loadConfig(options?: {
  *
  * @example
  * ```typescript
- * import { optimizeImages } from 'imgmin'
+ * import { optimizeImages } from '@pasmurno/imgmin'
  *
  * const results = await optimizeImages('./images', './optimized', {
  *   quality: 80,
@@ -89,7 +89,7 @@ export declare function optimizeImages(inputDir: string, outputDir: string, opti
  *
  * @example
  * ```typescript
- * import { getDefaultConfig } from 'imgmin'
+ * import { getDefaultConfig } from '@pasmurno/imgmin'
  *
  * const config = getDefaultConfig()
  * ```

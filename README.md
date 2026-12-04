@@ -21,17 +21,17 @@ pnpm must allow the native encoder install scripts (gifsicle-neo, mozjpeg-neo, o
 Requirements: Node.js 22.18+ on the 22.x line, 24.11+ on 24.x, or 26+. Install the package in an application or globally for the CLI:
 
 ```sh
-npm install imgmin
-npm install --global imgmin
+npm install @pasmurno/imgmin
+npm install --global @pasmurno/imgmin
 ```
 
 When using pnpm, allow the native encoder dependencies to run their install scripts in your project if prompted. A compatible prebuilt binary is used when available; otherwise the dependency may require a native build toolchain.
 
-After local installation, run the CLI with `npx imgmin` (or `pnpm exec imgmin`). With a global installation, run `imgmin`. For example:
+After local installation, run the CLI with `npx @pasmurno/imgmin` (or `pnpm exec imgmin`). With a global installation, run `imgmin`. The npm package is scoped, but its executable command remains `imgmin`. For example:
 
 ```sh
-npx imgmin ./images ./optimized
-npx imgmin ./images/photo.jpg ./optimized --convert webp
+npx @pasmurno/imgmin ./images ./optimized
+npx @pasmurno/imgmin ./images/photo.jpg ./optimized --convert webp
 ```
 
 To add a reusable command to your project's `package.json`, define a script and run it with `npm run`:
@@ -49,7 +49,7 @@ Run it with `npm run optimize-images`. npm adds the local `node_modules/.bin` di
 The package is ESM-only. Import its API from an ES module in Node.js:
 
 ```js
-import { optimizeImages } from "imgmin";
+import { optimizeImages } from "@pasmurno/imgmin";
 
 const results = await optimizeImages("./images", "./optimized", {
   quality: 85,

@@ -22,3 +22,5 @@ out/
 .cursor/
 .gemini/
 .github/
+**/AGENTS.md
+**/CLAUDE.md

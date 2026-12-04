@@ -12,7 +12,7 @@ import { a as logger, n as processImages, r as scanFiles, t as Processor } from 
 *
 * @example
 * ```typescript
-* import { optimizeImages } from 'imgmin'
+* import { optimizeImages } from '@pasmurno/imgmin'
 *
 * const results = await optimizeImages('./images', './optimized', {
 *   quality: 80,
@@ -33,7 +33,7 @@ async function optimizeImages(inputDir, outputDir, options = {}, onProgress, onE
 *
 * @example
 * ```typescript
-* import { getDefaultConfig } from 'imgmin'
+* import { getDefaultConfig } from '@pasmurno/imgmin'
 *
 * const config = getDefaultConfig()
 * ```

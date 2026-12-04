@@ -3,7 +3,7 @@
 The package is ESM. See the [English README](../README.md) or [Russian README](../README.ru.md) for Node.js requirements, native dependencies and format limitations.
 
 ```typescript
-import { optimizeImages } from "imgmin";
+import { optimizeImages } from "@pasmurno/imgmin";
 
 const results = await optimizeImages("./images", "./optimized", {
   configPath: "./examples/config-example.json",
@@ -17,7 +17,7 @@ const results = await optimizeImages("./images", "./optimized", {
 - `optimizeImages(input, outputDirectory, options?, onProgress?, onError?)` accepts a file or directory and returns a promise of one result per scanned input. The optional error callback receives the error and input path; the progress callback receives counts, percentage and the current filename when available. An invalid configuration, missing input or invalid destination rejects the batch.
 - `getDefaultConfig()` returns an independent copy of the configuration.
 - `scanImages(directory, recursive = true)` lists candidate files by extension, without reading image headers.
-- `Processor` and `processImagesLow` accept a complete `ImgminConfig` object. The processor is also available from `imgmin/processor`.
+- `Processor` and `processImagesLow` accept a complete `ImgminConfig` object. The processor is also available from `@pasmurno/imgmin/processor`.
 
 ## Options and results
 

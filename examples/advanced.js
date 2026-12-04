@@ -1,5 +1,5 @@
 // Run after pnpm build: node examples/advanced.js
-import { optimizeImages } from 'imgmin'
+import { optimizeImages } from '@pasmurno/imgmin'
 
 const results = await optimizeImages('./images/wmap.jpg', './out/advanced', {
   configPath: './examples/config-example.json',

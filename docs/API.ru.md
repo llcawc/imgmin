@@ -3,7 +3,7 @@
 Пакет использует ESM. Требования к Node.js, нативные зависимости и ограничения форматов описаны в [README на русском](../README.ru.md) и [английском](../README.md).
 
 ```typescript
-import { optimizeImages } from "imgmin";
+import { optimizeImages } from "@pasmurno/imgmin";
 
 const results = await optimizeImages("./images", "./optimized", {
   configPath: "./examples/config-example.json",
@@ -17,7 +17,7 @@ const results = await optimizeImages("./images", "./optimized", {
 - optimizeImages(input, outputDirectory, options?, onProgress?, onError?) принимает файл или каталог и возвращает Promise с результатом на каждый найденный вход. Callback ошибок получает ошибку и путь входа; callback прогресса — счётчики, процент и имя текущего файла, если оно доступно. Некорректная конфигурация, отсутствующий вход или недопустимое назначение отклоняют пакетный вызов.
 - getDefaultConfig() возвращает независимую копию конфигурации.
 - scanImages(directory, recursive = true) перечисляет кандидаты по расширению, не читая заголовки изображений.
-- Processor и processImagesLow принимают полный объект ImgminConfig. Processor также доступен через imgmin/processor.
+- Processor и processImagesLow принимают полный объект ImgminConfig. Processor также доступен через @pasmurno/imgmin/processor.
 
 ## Параметры и результаты
 
@@ -32,7 +32,6 @@ ImageProcessingOptions принимает configPath, quality (JPEG), removeMeta
 - error: поле error объясняет сбой. Пакет продолжается. Если после успешной записи основного файла или конверсии произошёл сбой, результат сохраняет записанный размер и завершённые конверсии.
 
 Результат может содержать warnings, когда для сохранения свойств оставлен оригинал. API не завершает процесс. Проверяйте статусы и перехватывайте ошибки уровня всего вызова.
-
 
 ---
 
