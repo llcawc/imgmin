@@ -1,6 +1,6 @@
 # imgmin API
 
-The package is ESM. See the [README](./README.md) for Node.js requirements, native dependencies and format limitations.
+The package is ESM. See the [English README](../README.md) or [Russian README](../README.ru.md) for Node.js requirements, native dependencies and format limitations.
 
 ```typescript
 import { optimizeImages } from "imgmin";
@@ -23,7 +23,7 @@ const results = await optimizeImages("./images", "./optimized", {
 
 `ImageProcessingOptions` accepts `configPath`, `quality` (JPEG), `removeMetadata`, `convertWebp`, `convertAvif`, `workers`, `recursive` and `dryRun`. The older `config` path alias is still accepted. Configuration JSON is optional and can override just the fields you need; explicitly passed API options take precedence.
 
-The [example JSON](./examples/config-example.json) shows the format. Each conversion has an independent quality (WebP 80, AVIF 60). PNG's `compressionLevel` accepts 1–9 for configuration compatibility; levels 8–9 are capped at OptiPNG level 7. Set `output.preserveStructure` to false for flat output or `output.suffix` to insert text before the extension. `formats.svg.minify: false` copies SVG bytes unchanged.
+The [example JSON](../examples/config-example.json) shows the format. Each conversion has an independent quality (WebP 80, AVIF 60). PNG's `compressionLevel` accepts 1–9 for configuration compatibility; levels 8–9 are capped at OptiPNG level 7. Set `output.preserveStructure` to false for flat output or `output.suffix` to insert text before the extension. `formats.svg.minify: false` copies SVG bytes unchanged.
 
 Each `ImageOptimizationResult` includes the input and primary output paths and byte counts, the input format, elapsed time in milliseconds, percent reduction and a status:
 
@@ -32,3 +32,9 @@ Each `ImageOptimizationResult` includes the input and primary output paths and b
 - `error`: the associated `error` message explains the failure. The batch continues. If writing stopped after a primary file or conversion succeeded, the result retains its recorded size and completed conversions.
 
 A result may include `warnings` when the original was kept to preserve image properties. The API does not exit the process. Callers should inspect statuses as well as catch batch-level rejections.
+
+---
+
+## License
+
+MIT © 2026 pasmurno by [llcawc](https://github.com/llcawc). Made with ❤️ for beautiful architecture.

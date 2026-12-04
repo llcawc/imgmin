@@ -40,4 +40,10 @@ Subdirectory structure is preserved by default. A nested output directory is exc
 - Animated raster files and files with ICC profiles or non-default EXIF orientation are copied unchanged and not converted; the CLI reports why. Encoders may otherwise discard metadata by default; see the option above if metadata must be preserved. SVG minification can change markup and is not a sanitizer for untrusted SVG.
 - Extension and image header must agree; unreadable or malformed inputs that the inspector/encoder rejects are reported per file. Dry runs inspect headers but cannot certify successful decoding/encoding.
 
-See the [API reference](./API.md), [example JSON](./examples/config-example.json) and [architecture](./ARCHITECTURE.md).
+See the [API reference](./docs/API.en.md), [example JSON](./examples/config-example.json), [architecture](./docs/ARCHITECTURE.en.md) and [contribution guide](./docs/CONTRIBUTING.en.md). [Russian README](./README.ru.md).
+
+---
+
+## License
+
+MIT © 2026 pasmurno by [llcawc](https://github.com/llcawc). Made with ❤️ for beautiful architecture.

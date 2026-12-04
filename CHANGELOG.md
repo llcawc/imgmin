@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] - 2026-12-04
+
+### Changed
+
+- Prepare package metadata and published file list for npm, including corrected GitHub links and the repository's lowercase license filename.
+- Update English and Russian package documentation and include both in the published package.
+- Publish CLI and Node.js API entry points from the generated ESM build.
+
 ## [0.2.0] - 2026-12-04
 
 ### Removed

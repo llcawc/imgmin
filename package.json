@@ -1,6 +1,6 @@
 {
   "name": "imgmin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Batch image optimization and conversion CLI and Node.js API powered by psimage.",
   "keywords": [
     "api",
@@ -21,18 +21,18 @@
     "svg",
     "webp"
   ],
-  "homepage": "https://github.com/yourusername/imgmin#readme",
+  "homepage": "https://github.com/llcawc/imgmin#readme",
   "bugs": {
-    "url": "https://github.com/yourusername/imgmin/issues"
+    "url": "https://github.com/llcawc/imgmin/issues"
   },
   "license": "MIT",
   "author": {
     "name": "pasmurno",
-    "url": "https://github.com/yourusername"
+    "url": "https://github.com/llcawc"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourusername/imgmin.git"
+    "url": "https://github.com/llcawc/imgmin.git"
   },
   "bin": {
     "imgmin": "./bin/imgmin.js"
@@ -40,10 +40,11 @@
   "files": [
     "dist",
     "bin",
+    "docs",
     "README.md",
+    "README.ru.md",
     "CHANGELOG.md",
-    "API.md",
-    "LICENSE"
+    "license"
   ],
   "type": "module",
   "main": "dist/index.mjs",

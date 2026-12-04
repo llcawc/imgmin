@@ -121,8 +121,8 @@ Make sure your code:
 
 ### 4. Update Documentation
 
-- Update README.md if needed
-- Update API.md for API changes
+- Update README.md and README.ru.md if needed
+- Update docs/API.en.md and docs/API.ru.md for API changes
 - Add CHANGELOG entry
 
 ### 5. Commit and Push
@@ -218,8 +218,8 @@ pnpm test --grep "should process images"
 
 ## Documentation
 
-- Keep README.md up-to-date
-- Update API.md for API changes
+- Keep README.md and README.ru.md up-to-date
+- Update docs/API.en.md and docs/API.ru.md for API changes
 - Add examples for new features
 - Document breaking changes in CHANGELOG.md
 
@@ -264,3 +264,9 @@ By contributing, you agree that your contributions will be licensed under the MI
 ---
 
 Thank you for contributing to imgmin! 🙏
+
+---
+
+## License
+
+MIT © 2026 pasmurno by [llcawc](https://github.com/llcawc). Made with ❤️ for beautiful architecture.
