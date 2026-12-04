@@ -16,9 +16,64 @@ node bin/imgmin.js ./images/wmap.jpg ./optimized --convert webp
 
 pnpm must allow the native encoder install scripts (gifsicle-neo, mozjpeg-neo, optipng-neo). The repository already allows them in its workspace configuration. If installing the packed package via pnpm in another project, allow these builds there as needed. When there is no compatible prebuilt binary, the dependency may need a native toolchain.
 
+## Install and use as an npm package
+
+Requirements: Node.js 22.18+ on the 22.x line, 24.11+ on 24.x, or 26+. Install the package in an application or globally for the CLI:
+
+```sh
+npm install imgmin
+npm install --global imgmin
+```
+
+When using pnpm, allow the native encoder dependencies to run their install scripts in your project if prompted. A compatible prebuilt binary is used when available; otherwise the dependency may require a native build toolchain.
+
+After local installation, run the CLI with `npx imgmin` (or `pnpm exec imgmin`). With a global installation, run `imgmin`. For example:
+
+```sh
+npx imgmin ./images ./optimized
+npx imgmin ./images/photo.jpg ./optimized --convert webp
+```
+
+To add a reusable command to your project's `package.json`, define a script and run it with `npm run`:
+
+```json
+{
+  "scripts": {
+    "optimize-images": "imgmin ./images ./optimized --convert webp"
+  }
+}
+```
+
+Run it with `npm run optimize-images`. npm adds the local `node_modules/.bin` directory to the script's `PATH`, so no global installation or `npx` is needed. With pnpm, use `pnpm optimize-images` or `pnpm run optimize-images`.
+
+The package is ESM-only. Import its API from an ES module in Node.js:
+
+```js
+import { optimizeImages } from "imgmin";
+
+const results = await optimizeImages("./images", "./optimized", {
+  quality: 85,
+  convertWebp: true,
+});
+
+for (const result of results) {
+  if (result.status === "error") {
+    console.error(result.inputPath, result.error);
+  }
+}
+```
+
+See the [API reference](./docs/API.en.md) for options, callbacks, results and subpath exports.
+
 ## CLI
 
-Pass a file or directory and a separate destination directory, either as positionals or with `-i` and `-o`.
+For basic usage, only the input file or directory and a separate destination directory are required, in that order. No options are needed:
+
+```sh
+imgmin ./images ./optimized
+```
+
+The `--input` / `--output` (or `-i` / `-o`) options are optional alternatives when you prefer named arguments. Other options customize processing.
 
 | Option                               | Behavior                                                                                                                              |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
